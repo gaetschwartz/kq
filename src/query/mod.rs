@@ -100,15 +100,17 @@ mod tests {
 
     #[test]
     fn test_parse_simple_query() {
-        let query = parse(".node").unwrap();
+        let query = parse("node").unwrap();
 
         let Query { selectors } = query;
         assert_eq!(selectors.len(), 1);
-        match &selectors[0] {
-            Selector::Node { name, .. } => {
-                assert_eq!(name, "node");
+
+        let selector = &selectors[0];
+        match &selector.filter {
+            Filter::Matchers(matchers) => {
+                assert_eq!(matchers.node_name.as_ref().unwrap(), "node");
             }
-            _ => panic!("Expected node selector"),
+            _ => panic!("Expected matchers filter"),
         }
     }
 

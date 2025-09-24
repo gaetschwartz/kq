@@ -22,10 +22,7 @@ pub enum KqError {
     },
 
     #[error("Invalid query syntax")]
-    #[diagnostic(
-        code(kq::query_error),
-        help("Query should start with '.' and use valid selectors")
-    )]
+    #[diagnostic(code(kq::query_error), help("Check your query syntax for errors"))]
     QueryError {
         #[source_code]
         src: NamedSource<String>,

@@ -83,7 +83,7 @@ mod tests {
         "#;
 
         let engine = KqEngine::from_str(kdl).unwrap();
-        let result = engine.query(".node").unwrap();
+        let result = engine.query("node").unwrap();
 
         assert_eq!(result.len(), 1);
         assert_eq!(result.nodes()[0].name().value(), "node");

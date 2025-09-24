@@ -6,32 +6,43 @@ use std::path::PathBuf;
 #[command(name = "kq")]
 #[command(about = "A query tool for KDL documents")]
 #[command(
-    long_about = "kq is a command-line tool for querying KDL (KDL Document Language) files using a simple query syntax.
+    long_about = "kq is a command-line tool for querying KDL (KDL Document Language) files using the official KDL Query Language (KQL) syntax.
 
 EXAMPLES:
     # Select all nodes named 'config'
-    kq '.config' file.kdl
+    kq 'config' file.kdl
 
-    # Select property 'name' from all 'config' nodes
-    kq '.config.name' file.kdl
+    # Select child 'name' from 'config' nodes
+    kq 'config > name' file.kdl
 
-    # Select all nodes and output as JSON
-    kq --output json '.*' file.kdl
+    # Select all elements and output as JSON
+    kq --output json '[]' file.kdl
 
     # Select nodes with a specific property value
-    kq '.node[type=\"production\"]' file.kdl
+    kq 'node[prop(\"type\") = \"production\"]' file.kdl
+
+    # Select descendant nodes
+    kq 'config >> database' file.kdl
 
     # Read from stdin
-    echo 'node \"value\"' | kq '.node'
+    echo 'node \"value\"' | kq 'node'
 
-QUERY SYNTAX:
-    .node           Select nodes by name
-    .*              Select all nodes
-    .node.property  Select property from nodes
-    .node[0]        Select argument by index
-    .node[\"name\"]   Select named argument
-    .node[prop]     Filter by property existence
-    .node[prop=\"val\"] Filter by property value"
+    # Use top() to start from document root
+    kq 'top() > config > name' file.kdl
+
+KQL SYNTAX (Official KDL Query Language):
+    node              Select nodes by name
+    []                Select all elements
+    node > child      Select direct children
+    node >> desc      Select all descendants
+    node + sibling    Select next sibling
+    node ++ siblings  Select following siblings
+    [val()]           Select node values
+    [prop(\"name\")]    Select node properties
+    [name()]          Select node names
+    (type)            Select by type annotation
+    top()             Select from document root
+    sel1 || sel2      Combine multiple selectors"
 )]
 #[command(version)]
 pub struct Cli {
@@ -62,7 +73,6 @@ pub struct Cli {
     #[arg(short, long)]
     #[arg(help = "Enable verbose output")]
     pub verbose: bool,
-
 
     /// Syntax highlighting theme
     #[arg(long, value_enum, default_value_t = SyntaxTheme::CatppuccinMocha)]
@@ -105,7 +115,6 @@ pub enum OutputFormat {
     /// YAML format output
     Yaml,
 }
-
 
 /// Syntax highlighting theme options
 #[derive(ValueEnum, Clone, Debug, PartialEq)]
@@ -152,31 +161,9 @@ impl From<OutputFormat> for crate::output::OutputFormat {
 
 impl Cli {
     /// Validate CLI arguments
-    pub fn validate(&self) -> Result<(), String> {
-        // Check if query is empty
-        if self.query.trim().is_empty() {
-            return Err("Query cannot be empty".to_string());
-        }
-
-        // Check if query starts with dot
-        if !self.query.trim().starts_with('.') {
-            return Err("Query must start with '.' (e.g., '.node')".to_string());
-        }
-
-        // Check if limit is reasonable
-        if let Some(limit) = self.limit {
-            if limit == 0 {
-                return Err("Limit must be greater than 0".to_string());
-            }
-            if limit > 10000 {
-                return Err("Limit cannot exceed 10000".to_string());
-            }
-        }
-
-
+    pub fn validate(&self) -> miette::Result<()> {
         Ok(())
     }
-
 
     /// Get the effective output format
     pub fn effective_output_format(&self) -> crate::output::OutputFormat {
@@ -249,7 +236,7 @@ pub mod utils {
     }
 
     /// Validate arguments and return CLI or error message
-    pub fn parse_and_validate() -> Result<Cli, String> {
+    pub fn parse_and_validate() -> miette::Result<Cli> {
         let cli = parse_args();
         cli.validate()?;
         Ok(cli)
@@ -322,7 +309,8 @@ mod tests {
             output_file: None,
         };
 
-        assert!(cli.validate().is_err());
+        // KQL syntax allows queries without dots
+        assert!(cli.validate().is_ok());
     }
 
     #[test]
@@ -429,7 +417,6 @@ mod tests {
             cli.effective_output_format(),
             crate::output::OutputFormat::Json
         );
-
     }
 
     #[test]

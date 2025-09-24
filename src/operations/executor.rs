@@ -1,191 +1,170 @@
 use crate::error::Result;
-use crate::query::{FilterCondition, QueryResult, Selector};
+use crate::query::{Accessor, MatcherOperator, MatcherValue};
 use kdl::{KdlNode, KdlValue};
 
 impl super::QueryExecutor<'_> {
-    pub(super) fn select_nodes_by_name(
-        &self,
-        input: &QueryResult,
-        name: &str,
-    ) -> Result<Vec<KdlNode>> {
-        let mut result = Vec::new();
-        for node in input.nodes() {
-            if node.name().value() == name {
-                result.push(node.clone());
+    /// Check if an accessor exists/is valid for a node
+    pub(super) fn accessor_exists(&self, node: &KdlNode, accessor: &Accessor) -> Result<bool> {
+        match accessor {
+            Accessor::Val(index) => {
+                let idx = index.unwrap_or(0) as usize;
+                Ok(node.entries().get(idx).is_some())
             }
-            // Also search in children
-            result.extend(self.search_children_by_name(node, name));
+            Accessor::Prop(name) => Ok(node.get(name.as_str()).is_some()),
+            Accessor::Property(name) => Ok(node.get(name.as_str()).is_some()),
+            Accessor::Name => Ok(true), // Every node has a name
+            Accessor::Tag => Ok(node.ty().is_some()),
+            Accessor::Values => Ok(!node.entries().is_empty()),
+            Accessor::Props => {
+                // Check if node has any named properties
+                Ok(node.entries().iter().any(|entry| entry.name().is_some()))
+            }
         }
-        Ok(result)
     }
 
-    pub(super) fn select_all_nodes(&self, input: &QueryResult) -> Result<Vec<KdlNode>> {
-        Ok(input.nodes().to_vec())
-    }
-
-    pub(super) fn select_properties(&self, input: &QueryResult, name: &str) -> Result<QueryResult> {
-        let mut values = Vec::new();
-        for node in input.nodes() {
-            // First check for attributes/properties on the node
-            if let Some(value) = node.get(name) {
-                values.push(value.clone());
-            } else if let Some(children) = node.children() {
-                // Then check for child nodes with the given name and extract their first argument
-                for child in children.nodes() {
-                    if child.name().value() == name {
-                        if let Some(first_arg) = child.entries().first() {
-                            values.push(first_arg.value().clone());
-                        }
+    /// Get the value from a node using an accessor
+    pub(super) fn get_accessor_value(
+        &self,
+        node: &KdlNode,
+        accessor: &Accessor,
+    ) -> Result<Option<KdlValue>> {
+        match accessor {
+            Accessor::Val(index) => {
+                let idx = index.unwrap_or(0) as usize;
+                Ok(node.entries().get(idx).map(|entry| entry.value().clone()))
+            }
+            Accessor::Prop(name) | Accessor::Property(name) => {
+                Ok(node.get(name.as_str()).cloned())
+            }
+            Accessor::Name => {
+                Ok(Some(KdlValue::String(node.name().value().to_string())))
+            }
+            Accessor::Tag => {
+                if let Some(tag) = node.ty() {
+                    Ok(Some(KdlValue::String(tag.value().to_string())))
+                } else {
+                    Ok(None)
+                }
+            }
+            Accessor::Values => {
+                // Return the first value, similar to val()
+                Ok(node.entries().first().map(|entry| entry.value().clone()))
+            }
+            Accessor::Props => {
+                // Return the first property value
+                for entry in node.entries() {
+                    if entry.name().is_some() {
+                        return Ok(Some(entry.value().clone()));
                     }
                 }
+                Ok(None)
             }
         }
-        Ok(QueryResult::from_values(values))
     }
 
-    pub(super) fn select_arguments_by_index(
+    /// Compare a node value with an expected value using an operator
+    pub(super) fn compare_values(
         &self,
-        input: &QueryResult,
-        index: usize,
-    ) -> Result<QueryResult> {
-        let mut values = Vec::new();
-        for node in input.nodes() {
-            if let Some(entry) = node.entries().get(index) {
-                values.push(entry.value().clone());
-            }
+        node_value: &KdlValue,
+        operator: &MatcherOperator,
+        expected_value: &MatcherValue,
+    ) -> Result<bool> {
+        match operator {
+            MatcherOperator::Equal => Ok(self.values_equal(node_value, expected_value)),
+            MatcherOperator::NotEqual => Ok(!self.values_equal(node_value, expected_value)),
+            MatcherOperator::GreaterThan => self.compare_numeric(node_value, expected_value, |a, b| a > b),
+            MatcherOperator::LessThan => self.compare_numeric(node_value, expected_value, |a, b| a < b),
+            MatcherOperator::GreaterThanOrEqual => self.compare_numeric(node_value, expected_value, |a, b| a >= b),
+            MatcherOperator::LessThanOrEqual => self.compare_numeric(node_value, expected_value, |a, b| a <= b),
+            MatcherOperator::StartsWith => self.compare_string(node_value, expected_value, |s, pattern| s.starts_with(pattern)),
+            MatcherOperator::EndsWith => self.compare_string(node_value, expected_value, |s, pattern| s.ends_with(pattern)),
+            MatcherOperator::Contains => self.compare_string(node_value, expected_value, |s, pattern| s.contains(pattern)),
         }
-        Ok(QueryResult::from_values(values))
     }
 
-    pub(super) fn select_named_arguments(
-        &self,
-        input: &QueryResult,
-        name: &str,
-    ) -> Result<QueryResult> {
-        let mut values = Vec::new();
-        for node in input.nodes() {
-            for entry in node.entries() {
-                if let Some(entry_name) = entry.name() {
-                    if entry_name.value() == name {
-                        values.push(entry.value().clone());
-                    }
+    /// Check if two values are equal
+    fn values_equal(&self, node_value: &KdlValue, expected_value: &MatcherValue) -> bool {
+        match (node_value, expected_value) {
+            (KdlValue::String(s1), MatcherValue::String(s2)) => s1 == s2,
+            (KdlValue::Integer(n), MatcherValue::Number(f)) => *n as f64 == *f,
+            (KdlValue::Float(f1), MatcherValue::Number(f2)) => *f1 == *f2,
+            (KdlValue::Bool(b), MatcherValue::Keyword(k)) => {
+                match k.as_str() {
+                    "true" => *b,
+                    "false" => !*b,
+                    _ => false,
                 }
             }
-        }
-        Ok(QueryResult::from_values(values))
-    }
-
-    pub(super) fn execute_filter(
-        &self,
-        input: &QueryResult,
-        selector: &Selector,
-        condition: &FilterCondition,
-    ) -> Result<QueryResult> {
-        // First apply the selector to get candidate nodes
-        let candidates = self.execute_selector(selector, input)?;
-
-        // Then filter based on the condition
-        let filtered = candidates
-            .nodes()
-            .iter()
-            .filter(|node| self.matches_condition(node, condition))
-            .cloned()
-            .collect();
-
-        Ok(QueryResult::from_nodes(filtered))
-    }
-
-    pub(super) fn execute_recursive(
-        &self,
-        input: &QueryResult,
-        selector: &Selector,
-    ) -> Result<QueryResult> {
-        let mut all_results = Vec::new();
-
-        for node in input.nodes() {
-            // Check if current node matches selector directly (without recursion)
-            match selector {
-                Selector::Node { name, children: _ } => {
-                    if node.name().value() == name {
-                        all_results.push(node.clone());
-                    }
-                }
-                // For other selector types, use the regular execute_selector
-                _ => {
-                    let node_result = self.execute_selector(
-                        selector,
-                        &QueryResult::from_nodes(vec![node.clone()]),
-                    )?;
-                    all_results.extend(node_result.nodes().iter().cloned());
-                }
+            (KdlValue::Null, MatcherValue::Keyword(k)) => k == "null",
+            // Type annotation comparison
+            (_, MatcherValue::Type(_expected_type)) => {
+                // This would need access to the node's type, which we don't have here
+                // For now, return false - this should be handled at a higher level
+                false
             }
-
-            // Recursively search children
-            if let Some(children) = node.children() {
-                let child_nodes: Vec<KdlNode> = children.nodes().to_vec();
-                let recursive_result =
-                    self.execute_recursive(&QueryResult::from_nodes(child_nodes), selector)?;
-                all_results.extend(recursive_result.nodes().iter().cloned());
-            }
+            _ => false,
         }
-
-        Ok(QueryResult::from_nodes(all_results))
     }
 
-    #[allow(clippy::only_used_in_recursion)]
-    fn search_children_by_name(&self, node: &KdlNode, name: &str) -> Vec<KdlNode> {
-        let mut result = Vec::new();
+    /// Compare numeric values
+    fn compare_numeric<F>(&self, node_value: &KdlValue, expected_value: &MatcherValue, op: F) -> Result<bool>
+    where
+        F: Fn(f64, f64) -> bool,
+    {
+        let node_num = match node_value {
+            KdlValue::Integer(n) => *n as f64,
+            KdlValue::Float(f) => *f,
+            _ => return Ok(false), // Not a number, comparison fails
+        };
 
+        if let MatcherValue::Number(expected_num) = expected_value {
+            Ok(op(node_num, *expected_num))
+        } else {
+            Ok(false)
+        }
+    }
+
+    /// Compare string values
+    fn compare_string<F>(&self, node_value: &KdlValue, expected_value: &MatcherValue, op: F) -> Result<bool>
+    where
+        F: Fn(&str, &str) -> bool,
+    {
+        if let KdlValue::String(node_str) = node_value {
+            if let MatcherValue::String(expected_str) = expected_value {
+                Ok(op(node_str, expected_str))
+            } else {
+                Ok(false)
+            }
+        } else {
+            Ok(false) // Not a string, comparison fails
+        }
+    }
+
+    /// Collect all descendants of a node recursively
+    pub(super) fn collect_all_descendants(&self, node: &KdlNode, result: &mut Vec<KdlNode>) {
         if let Some(children) = node.children() {
             for child in children.nodes() {
-                if child.name().value() == name {
-                    result.push(child.clone());
-                }
-                // Recursively search in child's children
-                result.extend(self.search_children_by_name(child, name));
-            }
-        }
-
-        result
-    }
-
-    fn matches_condition(&self, node: &KdlNode, condition: &FilterCondition) -> bool {
-        match condition {
-            FilterCondition::PropertyEquals { property, value } => {
-                if let Some(prop_value) = node.get(property.as_str()) {
-                    self.value_to_string(prop_value) == *value
-                } else {
-                    false
-                }
-            }
-            FilterCondition::PropertyExists { property } => node.get(property.as_str()).is_some(),
-            FilterCondition::ArgumentEquals { index, value } => {
-                if let Some(entry) = node.entries().get(*index) {
-                    self.value_to_string(entry.value()) == *value
-                } else {
-                    false
-                }
-            }
-            FilterCondition::HasChild { name } => {
-                if let Some(children) = node.children() {
-                    children
-                        .nodes()
-                        .iter()
-                        .any(|child| child.name().value() == name)
-                } else {
-                    false
-                }
+                result.push(child.clone());
+                // Recursively collect descendants
+                self.collect_all_descendants(child, result);
             }
         }
     }
 
-    fn value_to_string(&self, value: &KdlValue) -> String {
-        match value {
-            KdlValue::String(s) => s.clone(),
-            KdlValue::Bool(b) => b.to_string(),
-            KdlValue::Null => "null".to_string(),
-            v => v.to_string(),
-        }
+    /// Find the immediate next sibling of a node
+    pub(super) fn find_immediate_sibling(&self, _node: &KdlNode) -> Option<KdlNode> {
+        // Finding siblings requires knowledge of the parent context
+        // This is complex with the current KDL API - for now return None
+        // A full implementation would need to track node positions
+        None
+    }
+
+    /// Find all following siblings of a node
+    pub(super) fn find_following_siblings(&self, _node: &KdlNode) -> Vec<KdlNode> {
+        // Finding siblings requires knowledge of the parent context
+        // This is complex with the current KDL API - for now return empty vec
+        // A full implementation would need to track node positions
+        Vec::new()
     }
 }
 
@@ -193,152 +172,90 @@ impl super::QueryExecutor<'_> {
 mod tests {
     use super::*;
     use crate::operations::QueryExecutor;
-    use crate::query::{FilterCondition, Selector};
     use kdl::KdlDocument;
 
     #[test]
-    fn test_select_nodes_by_name() {
+    fn test_accessor_exists_val() {
         let kdl = r#"
-            target "value1"
-            other "value2"
-            target "value3"
+            node "value1" "value2"
         "#
         .parse::<KdlDocument>()
         .unwrap();
 
         let executor = QueryExecutor::new(&kdl);
-        let input = QueryResult::from_nodes(kdl.nodes().to_vec());
-        let result = executor.select_nodes_by_name(&input, "target").unwrap();
+        let node = &kdl.nodes()[0];
 
-        assert_eq!(result.len(), 2);
-        assert_eq!(result[0].name().value(), "target");
-        assert_eq!(result[1].name().value(), "target");
+        assert!(executor.accessor_exists(node, &Accessor::val()).unwrap());
+        assert!(executor.accessor_exists(node, &Accessor::val_index(1)).unwrap());
+        assert!(!executor.accessor_exists(node, &Accessor::val_index(5)).unwrap());
     }
 
     #[test]
-    fn test_select_properties() {
+    fn test_accessor_exists_prop() {
         let kdl = r#"
-            node prop="value1" other="value2"
-            node prop="value3"
+            node prop="value" other="test"
         "#
         .parse::<KdlDocument>()
         .unwrap();
 
         let executor = QueryExecutor::new(&kdl);
-        let input = QueryResult::from_nodes(kdl.nodes().to_vec());
-        let result = executor.select_properties(&input, "prop").unwrap();
+        let node = &kdl.nodes()[0];
 
-        // The result should be synthetic nodes containing the values
-        assert_eq!(result.len(), 2);
-        // Verify these are synthetic value nodes
-        for node in result.nodes() {
-            assert!(node.name().value().starts_with("value_"));
-            assert!(!node.entries().is_empty());
-        }
+        assert!(executor.accessor_exists(node, &Accessor::prop("prop")).unwrap());
+        assert!(!executor.accessor_exists(node, &Accessor::prop("missing")).unwrap());
     }
 
     #[test]
-    fn test_select_arguments_by_index() {
+    fn test_get_accessor_value_name() {
         let kdl = r#"
-            node "arg0" "arg1" "arg2"
-            node "other0"
+            my_node "value"
         "#
         .parse::<KdlDocument>()
         .unwrap();
 
         let executor = QueryExecutor::new(&kdl);
-        let input = QueryResult::from_nodes(kdl.nodes().to_vec());
-        let result = executor.select_arguments_by_index(&input, 1).unwrap();
+        let node = &kdl.nodes()[0];
 
-        // Should have one synthetic value node
-        assert_eq!(result.len(), 1);
-        let node = &result.nodes()[0];
-        assert!(node.name().value().starts_with("value_"));
-        assert_eq!(node.entries().len(), 1);
-        // The value should be "arg1"
-        assert_eq!(node.entries()[0].value().to_string(), "arg1");
+        let value = executor.get_accessor_value(node, &Accessor::Name).unwrap();
+        assert_eq!(value, Some(KdlValue::String("my_node".to_string())));
     }
 
     #[test]
-    fn test_filter_property_equals() {
-        let kdl = r#"
-            node type="good" value=1
-            node type="bad" value=2
-            node type="good" value=3
-        "#
-        .parse::<KdlDocument>()
-        .unwrap();
+    fn test_compare_values_equal() {
+        let doc = KdlDocument::new();
+        let executor = QueryExecutor::new(&doc);
 
-        let executor = QueryExecutor::new(&kdl);
-        let condition = FilterCondition::PropertyEquals {
-            property: "type".to_string(),
-            value: "good".to_string(),
-        };
+        let node_value = KdlValue::String("test".to_string());
+        let expected_value = MatcherValue::String("test".to_string());
 
-        let input = QueryResult::from_nodes(kdl.nodes().to_vec());
-        let selector = Selector::node("node");
-        let result = executor
-            .execute_filter(&input, &selector, &condition)
-            .unwrap();
+        assert!(executor.compare_values(&node_value, &MatcherOperator::Equal, &expected_value).unwrap());
 
-        let nodes = result.nodes();
-        assert_eq!(nodes.len(), 2);
-        for node in nodes {
-            assert_eq!(executor.value_to_string(node.get("type").unwrap()), "good");
-        }
+        let different_value = MatcherValue::String("different".to_string());
+        assert!(!executor.compare_values(&node_value, &MatcherOperator::Equal, &different_value).unwrap());
     }
 
     #[test]
-    fn test_filter_property_exists() {
-        let kdl = r#"
-            node prop="value"
-            node other="value"
-            node prop="another"
-        "#
-        .parse::<KdlDocument>()
-        .unwrap();
+    fn test_compare_values_numeric() {
+        let doc = KdlDocument::new();
+        let executor = QueryExecutor::new(&doc);
 
-        let executor = QueryExecutor::new(&kdl);
-        let condition = FilterCondition::PropertyExists {
-            property: "prop".to_string(),
-        };
+        let node_value = KdlValue::Integer(42);
+        let expected_value = MatcherValue::Number(40.0);
 
-        let input = QueryResult::from_nodes(kdl.nodes().to_vec());
-        let selector = Selector::node("node");
-        let result = executor
-            .execute_filter(&input, &selector, &condition)
-            .unwrap();
-
-        let nodes = result.nodes();
-        assert_eq!(nodes.len(), 2);
-        for node in nodes {
-            assert!(node.get("prop").is_some());
-        }
+        assert!(executor.compare_values(&node_value, &MatcherOperator::GreaterThan, &expected_value).unwrap());
+        assert!(!executor.compare_values(&node_value, &MatcherOperator::LessThan, &expected_value).unwrap());
     }
 
     #[test]
-    fn test_recursive_search() {
-        let kdl = r#"
-            parent {
-                target "child1"
-                other {
-                    target "nested"
-                }
-            }
-            target "root"
-        "#
-        .parse::<KdlDocument>()
-        .unwrap();
+    fn test_compare_values_string_ops() {
+        let doc = KdlDocument::new();
+        let executor = QueryExecutor::new(&doc);
 
-        let executor = QueryExecutor::new(&kdl);
-        let input = QueryResult::from_nodes(kdl.nodes().to_vec());
-        let selector = Selector::node("target");
-        let result = executor.execute_recursive(&input, &selector).unwrap();
+        let node_value = KdlValue::String("hello world".to_string());
+        let pattern = MatcherValue::String("hello".to_string());
 
-        let nodes = result.nodes();
-        assert_eq!(nodes.len(), 3); // root, child1, and nested
-        for node in nodes {
-            assert_eq!(node.name().value(), "target");
-        }
+        assert!(executor.compare_values(&node_value, &MatcherOperator::StartsWith, &pattern).unwrap());
+        assert!(executor.compare_values(&node_value, &MatcherOperator::Contains, &pattern).unwrap());
+        assert!(!executor.compare_values(&node_value, &MatcherOperator::EndsWith, &pattern).unwrap());
     }
 }

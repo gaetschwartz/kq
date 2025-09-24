@@ -1,7 +1,7 @@
 #![allow(clippy::needless_range_loop, clippy::collapsible_match)]
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 use kq::{
-    query::{FilterCondition, Query, Selector},
+    query::{Query, Filter},
     KqEngine,
 };
 use proptest::prelude::*;
@@ -30,7 +30,8 @@ prop_compose! {
 
 prop_compose! {
     fn arb_simple_query()(name in arb_identifier()) -> String {
-        format!(".{}", name)
+        // KQL doesn't require the dot prefix
+        name
     }
 }
 
@@ -39,17 +40,18 @@ proptest! {
     fn test_query_parsing_roundtrip(
         name in arb_identifier()
     ) {
-        let query_str = format!(".{}", name);
+        let query_str = name.clone(); // KQL doesn't require dot prefix
         let parsed = kq::query::parse(&query_str);
 
         match parsed {
             Ok(query) => {
                 prop_assert_eq!(query.selectors.len(), 1);
-                match &query.selectors[0] {
-                    Selector::Node { name: parsed_name, .. } => {
-                        prop_assert_eq!(parsed_name, &name);
+                let selector = &query.selectors[0];
+                match &selector.filter {
+                    Filter::Matchers(matchers) => {
+                        prop_assert_eq!(matchers.node_name.as_ref().unwrap(), &name);
                     }
-                    _ => prop_assert!(false, "Expected node selector"),
+                    _ => prop_assert!(false, "Expected matchers filter"),
                 }
             }
             Err(_) => {
@@ -97,30 +99,15 @@ proptest! {
     ) {
         let engine = KqEngine::new(doc.clone());
 
-        if let Ok(result) = engine.query(".*") {
+        if let Ok(result) = engine.query("[]") { // KQL syntax for all elements
             let nodes = result.nodes();
             // All nodes query should return all top-level nodes
             prop_assert_eq!(nodes.len(), doc.nodes().len());
         }
     }
 
-    #[test]
-    fn test_filter_condition_consistency(
-        property in arb_identifier(),
-        value in ".*"
-    ) {
-        let condition1 = FilterCondition::PropertyEquals {
-            property: property.clone(),
-            value: value.clone(),
-        };
-
-        let condition2 = FilterCondition::PropertyEquals {
-            property: property.clone(),
-            value: value.clone(),
-        };
-
-        prop_assert_eq!(condition1, condition2);
-    }
+    // FilterCondition is no longer part of the KQL API
+    // Property tests for the new AST structures are covered in unit tests
 
     #[test]
     fn test_query_simple_node_creation(
@@ -129,11 +116,12 @@ proptest! {
         let query = Query::simple_node(&name);
         prop_assert_eq!(query.selectors.len(), 1);
 
-        match &query.selectors[0] {
-            Selector::Node { name: node_name, .. } => {
-                prop_assert_eq!(node_name, &name);
+        let selector = &query.selectors[0];
+        match &selector.filter {
+            Filter::Matchers(matchers) => {
+                prop_assert_eq!(matchers.node_name.as_ref().unwrap(), &name);
             }
-            _ => prop_assert!(false, "Expected node selector"),
+            _ => prop_assert!(false, "Expected matchers filter"),
         }
     }
 }

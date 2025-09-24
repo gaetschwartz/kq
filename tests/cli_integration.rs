@@ -65,7 +65,7 @@ fn test_cli_basic_node_query() {
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(".config")
+    cmd.arg("config")
         .arg(file.path())
         .assert()
         .success()
@@ -78,7 +78,7 @@ fn test_cli_property_query() {
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(".config.name")
+    cmd.arg("config > name")
         .arg(file.path())
         .assert()
         .success()
@@ -91,7 +91,7 @@ fn test_cli_all_nodes_query() {
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(".*")
+    cmd.arg("[]")
         .arg(file.path())
         .assert()
         .success()
@@ -108,7 +108,7 @@ fn test_cli_json_output() {
     let mut cmd = Command::cargo_bin("kq").unwrap();
     cmd.arg("--output")
         .arg("json")
-        .arg(".config.name")
+        .arg("config > name")
         .arg(file.path())
         .assert()
         .success()
@@ -124,7 +124,7 @@ fn test_cli_yaml_output() {
     let mut cmd = Command::cargo_bin("kq").unwrap();
     cmd.arg("--output")
         .arg("yaml")
-        .arg(".config.name")
+        .arg("config > name")
         .arg(file.path())
         .assert()
         .success()
@@ -138,7 +138,7 @@ fn test_cli_raw_output() {
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
     cmd.arg("--raw")
-        .arg(".config.name")
+        .arg("config > name")
         .arg(file.path())
         .assert()
         .success()
@@ -153,7 +153,7 @@ fn test_cli_kdl_output() {
     let mut cmd = Command::cargo_bin("kq").unwrap();
     cmd.arg("--output")
         .arg("kdl")
-        .arg(".config")
+        .arg("config")
         .arg(file.path())
         .assert()
         .success()
@@ -163,7 +163,7 @@ fn test_cli_kdl_output() {
 #[test]
 fn test_cli_stdin_input() {
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(".config")
+    cmd.arg("config")
         .write_stdin(SAMPLE_KDL)
         .assert()
         .success()
@@ -176,7 +176,7 @@ fn test_cli_filter_query() {
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(r#".feature[enabled="true"]"#)
+    cmd.arg(r#"feature[enabled="true"]"#)
         .arg(file.path())
         .assert()
         .success();
@@ -193,7 +193,7 @@ fn test_cli_array_index_query() {
     write!(file, "{}", kdl_with_arrays).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(".node[1]")
+    cmd.arg("node[val(1)]")
         .arg(file.path())
         .assert()
         .success()
@@ -210,7 +210,7 @@ fn test_cli_named_argument_query() {
     write!(file, "{}", kdl_with_named_args).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(r#".node["key"]"#)
+    cmd.arg(r#"node[prop("key")]"#)
         .arg(file.path())
         .assert()
         .success()
@@ -220,7 +220,7 @@ fn test_cli_named_argument_query() {
 #[test]
 fn test_cli_nonexistent_file_error() {
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(".config")
+    cmd.arg("config")
         .arg("/nonexistent/file.kdl")
         .assert()
         .failure()
@@ -234,7 +234,7 @@ fn test_cli_invalid_kdl_error() {
     write!(file, "{}", invalid_kdl).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(".config")
+    cmd.arg("config")
         .arg(file.path())
         .assert()
         .failure()
@@ -247,11 +247,11 @@ fn test_cli_invalid_query_error() {
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg("invalid_query")
+    cmd.arg("node >>") // Invalid syntax: incomplete operator
         .arg(file.path())
         .assert()
         .failure()
-        .stderr(predicate::str::contains("must start with"));
+        .stderr(predicate::str::contains("Invalid query"));
 }
 
 #[test]
