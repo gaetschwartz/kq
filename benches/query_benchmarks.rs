@@ -1,3 +1,4 @@
+#![allow(clippy::redundant_closure)]
 use criterion::{criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion};
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 use kq::{

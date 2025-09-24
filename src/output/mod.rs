@@ -1,7 +1,11 @@
 mod formatters;
+mod highlighting;
+mod kdl_syntax;
 mod writer;
 
 pub use formatters::*;
+pub use highlighting::*;
+pub use kdl_syntax::*;
 pub use writer::*;
 
 use crate::error::{KqError, Result};
@@ -23,6 +27,7 @@ pub enum OutputFormat {
 
 impl OutputFormat {
     /// Parse format from string
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Result<Self> {
         match s.to_lowercase().as_str() {
             "kdl" => Ok(Self::Kdl),
@@ -50,7 +55,21 @@ pub fn format_output<W: Write>(
     format: OutputFormat,
     writer: &mut W,
 ) -> Result<()> {
-    let output_writer = OutputWriter::new(writer);
+    format_output_with_theme(result, format, writer, None)
+}
+
+/// Format and output query results with optional syntax highlighting
+pub fn format_output_with_theme<W: Write>(
+    result: &QueryResult,
+    format: OutputFormat,
+    writer: &mut W,
+    theme: Option<Theme>,
+) -> Result<()> {
+    let output_writer = if let Some(theme) = theme {
+        OutputWriter::with_highlighting(writer, theme)
+    } else {
+        OutputWriter::new(writer)
+    };
 
     match format {
         OutputFormat::Kdl => KdlFormatter::format(result, output_writer),

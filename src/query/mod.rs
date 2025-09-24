@@ -53,16 +53,13 @@ mod tests {
     fn test_parse_simple_query() {
         let query = parse(".node").unwrap();
 
-        match query {
-            Query { selectors } => {
-                assert_eq!(selectors.len(), 1);
-                match &selectors[0] {
-                    Selector::Node { name, .. } => {
-                        assert_eq!(name, "node");
-                    }
-                    _ => panic!("Expected node selector"),
-                }
+        let Query { selectors } = query;
+        assert_eq!(selectors.len(), 1);
+        match &selectors[0] {
+            Selector::Node { name, .. } => {
+                assert_eq!(name, "node");
             }
+            _ => panic!("Expected node selector"),
         }
     }
 

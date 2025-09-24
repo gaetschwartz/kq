@@ -17,21 +17,31 @@ impl Formatter for KdlFormatter {
     fn format<W: Write>(result: &QueryResult, mut writer: OutputWriter<W>) -> Result<()> {
         match result {
             QueryResult::Nodes(nodes) => {
-                let mut doc = KdlDocument::new();
-                for node in nodes {
-                    doc.nodes_mut().push(node.clone());
+                if writer.has_highlighting() {
+                    // Use syntax highlighting for KDL output
+                    crate::output::KdlSyntaxWriter::write_nodes(nodes, &mut writer)?;
+                } else {
+                    // Fallback to plain KDL output
+                    let mut doc = KdlDocument::new();
+                    for node in nodes {
+                        doc.nodes_mut().push(node.clone());
+                    }
+                    writer.write_str(&doc.to_string())?;
                 }
-                writer.write_str(&doc.to_string())?;
             }
             QueryResult::Values(values) => {
-                for (i, value) in values.iter().enumerate() {
-                    if i > 0 {
+                if writer.has_highlighting() {
+                    crate::output::KdlSyntaxWriter::write_values(values, &mut writer)?;
+                } else {
+                    for (i, value) in values.iter().enumerate() {
+                        if i > 0 {
+                            writer.write_str("\n")?;
+                        }
+                        writer.write_str(&format_kdl_value(value))?;
+                    }
+                    if !values.is_empty() {
                         writer.write_str("\n")?;
                     }
-                    writer.write_str(&format_kdl_value(value))?;
-                }
-                if !values.is_empty() {
-                    writer.write_str("\n")?;
                 }
             }
             QueryResult::Strings(strings) => {
@@ -39,7 +49,11 @@ impl Formatter for KdlFormatter {
                     if i > 0 {
                         writer.write_str("\n")?;
                     }
-                    writer.write_str(&format!("\"{}\"", escape_string(s)))?;
+                    if writer.has_highlighting() {
+                        writer.write_string_literal(&format!("\"{}\"", escape_string(s)))?;
+                    } else {
+                        writer.write_str(&format!("\"{}\"", escape_string(s)))?;
+                    }
                 }
                 if !strings.is_empty() {
                     writer.write_str("\n")?;

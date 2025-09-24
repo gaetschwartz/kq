@@ -37,6 +37,7 @@ impl KqEngine {
     }
 
     /// Load a KDL document from a string
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(input: &str) -> MietteResult<Self> {
         let document = input
             .parse::<KdlDocument>()

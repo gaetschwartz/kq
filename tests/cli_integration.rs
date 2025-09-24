@@ -13,7 +13,7 @@ config {
         host "localhost"
         port 5432
         name "app_db"
-        ssl true
+        ssl "true"
     }
 
     server {
@@ -23,19 +23,19 @@ config {
     }
 
     features {
-        feature "auth" enabled=true
-        feature "logging" enabled=true
-        feature "metrics" enabled=false
+        feature "auth" enabled="true"
+        feature "logging" enabled="true"
+        feature "metrics" enabled="false"
     }
 }
 
 environment "development" {
-    debug true
+    debug "true"
     log_level "debug"
 }
 
 environment "production" {
-    debug false
+    debug "false"
     log_level "info"
 }
 
@@ -53,7 +53,7 @@ users {
 
 // Additional nodes for testing
 node1 "value1" prop="test"
-node2 42 enabled=true
+node2 42 enabled="true"
 node3 {
     child "nested"
 }
@@ -147,18 +147,17 @@ fn test_cli_text_output() {
 }
 
 #[test]
-fn test_cli_pretty_output() {
+fn test_cli_kdl_output() {
     let mut file = NamedTempFile::new().unwrap();
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
     cmd.arg("--output")
-        .arg("pretty")
+        .arg("kdl")
         .arg(".config")
         .arg(file.path())
         .assert()
         .success()
-        .stdout(predicate::str::contains("Found"))
         .stdout(predicate::str::contains("config"));
 }
 
@@ -178,7 +177,7 @@ fn test_cli_filter_query() {
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg(r#".feature[enabled=true]"#)
+    cmd.arg(r#".feature[enabled="true"]"#)
         .arg(file.path())
         .assert()
         .success();

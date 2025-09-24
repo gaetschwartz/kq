@@ -1,7 +1,7 @@
 use kq::{
     cli::{self, Cli},
     error::{KqError, Result},
-    output::format_output,
+    output::format_output_with_theme,
     KqEngine,
 };
 use miette::IntoDiagnostic;
@@ -106,6 +106,7 @@ fn read_input(cli: &Cli) -> Result<String> {
 
 fn output_result(cli: &Cli, result: &kq::query::QueryResult) -> Result<()> {
     let format = cli.effective_output_format();
+    let theme = cli.get_syntax_theme();
 
     if cli.should_write_to_file() {
         // Write to file
@@ -120,12 +121,12 @@ fn output_result(cli: &Cli, result: &kq::query::QueryResult) -> Result<()> {
             source: e,
         })?;
 
-        format_output(result, format, &mut file)?;
+        format_output_with_theme(result, format, &mut file, theme)?;
     } else {
         // Write to stdout
         let stdout = io::stdout();
         let mut handle = stdout.lock();
-        format_output(result, format, &mut handle)?;
+        format_output_with_theme(result, format, &mut handle, theme)?;
     }
 
     Ok(())

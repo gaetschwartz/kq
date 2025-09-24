@@ -166,6 +166,7 @@ impl super::QueryExecutor<'_> {
         }
     }
 
+    #[allow(clippy::only_used_in_recursion)]
     fn search_children_by_name(&self, node: &KdlNode, name: &str) -> Vec<KdlNode> {
         let mut result = Vec::new();
 

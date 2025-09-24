@@ -1,3 +1,4 @@
+#![allow(clippy::needless_range_loop, clippy::collapsible_match)]
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 use kq::{
     query::{FilterCondition, Query, Selector},

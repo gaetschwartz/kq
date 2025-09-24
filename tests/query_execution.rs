@@ -11,7 +11,7 @@ config {
 }
 
 environment "development" {
-    debug true
+    debug "true"
     log_level "debug"
 }
 
@@ -23,7 +23,7 @@ users {
 }
 
 node1 "value1" prop="test"
-node2 42 enabled=true
+node2 42 enabled="true"
 "#;
 
 #[test]

@@ -1,4 +1,5 @@
 use crate::error::{KqError, Result};
+use crate::output::highlighting::{SyntaxHighlighter, Theme};
 use std::io::Write;
 
 /// Output writer wrapper that provides additional functionality
@@ -6,6 +7,7 @@ pub struct OutputWriter<W: Write> {
     writer: W,
     indent_level: usize,
     indent_string: String,
+    syntax_highlighting: Option<SyntaxHighlighter>,
 }
 
 impl<W: Write> OutputWriter<W> {
@@ -15,7 +17,33 @@ impl<W: Write> OutputWriter<W> {
             writer,
             indent_level: 0,
             indent_string: "  ".to_string(), // 2 spaces by default
+            syntax_highlighting: None,
         }
+    }
+
+    /// Create a new output writer with syntax highlighting
+    pub fn with_highlighting(writer: W, theme: Theme) -> Self {
+        Self {
+            writer,
+            indent_level: 0,
+            indent_string: "  ".to_string(),
+            syntax_highlighting: Some(SyntaxHighlighter::new(theme)),
+        }
+    }
+
+    /// Enable syntax highlighting with the specified theme
+    pub fn enable_highlighting(&mut self, theme: Theme) {
+        self.syntax_highlighting = Some(SyntaxHighlighter::new(theme));
+    }
+
+    /// Disable syntax highlighting
+    pub fn disable_highlighting(&mut self) {
+        self.syntax_highlighting = None;
+    }
+
+    /// Check if syntax highlighting is enabled
+    pub fn has_highlighting(&self) -> bool {
+        self.syntax_highlighting.is_some()
     }
 
     /// Set the indentation string (e.g., "  " for 2 spaces, "\t" for tabs)
@@ -41,6 +69,106 @@ impl<W: Write> OutputWriter<W> {
             .write_all(s.as_bytes())
             .map_err(KqError::output_error)?;
         Ok(())
+    }
+
+    /// Write a string with automatic syntax highlighting
+    pub fn write_highlighted(&mut self, text: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.auto_highlight(text);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(text)
+        }
+    }
+
+    /// Write a node name with highlighting
+    pub fn write_node_name(&mut self, name: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_node_name(name);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(name)
+        }
+    }
+
+    /// Write a property key with highlighting
+    pub fn write_property_key(&mut self, key: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_property_key(key);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(key)
+        }
+    }
+
+    /// Write a property value with highlighting
+    pub fn write_property_value(&mut self, value: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_property_value(value);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(value)
+        }
+    }
+
+    /// Write a string literal with highlighting
+    pub fn write_string_literal(&mut self, s: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_string(s);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(s)
+        }
+    }
+
+    /// Write a number literal with highlighting
+    pub fn write_number_literal(&mut self, n: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_number(n);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(n)
+        }
+    }
+
+    /// Write a boolean literal with highlighting
+    pub fn write_boolean_literal(&mut self, b: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_boolean(b);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(b)
+        }
+    }
+
+    /// Write a null literal with highlighting
+    pub fn write_null_literal(&mut self) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_null("null");
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str("null")
+        }
+    }
+
+    /// Write an operator or bracket with highlighting
+    pub fn write_operator(&mut self, op: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_operator(op);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(op)
+        }
+    }
+
+    /// Write a bracket with highlighting
+    pub fn write_bracket(&mut self, bracket: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_bracket(bracket);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(bracket)
+        }
     }
 
     /// Write a line with current indentation
