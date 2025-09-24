@@ -291,6 +291,15 @@ impl SyntaxHighlighter {
         }
     }
 
+    /// Highlight a comment
+    pub fn highlight_comment<'a>(&'a self, text: &'a str) -> ColoredText<'a> {
+        ColoredText {
+            text,
+            color: self.scheme.comment,
+            reset: self.scheme.reset,
+        }
+    }
+
     /// Highlight an operator or bracket
     pub fn highlight_operator<'a>(&'a self, text: &'a str) -> ColoredText<'a> {
         ColoredText {

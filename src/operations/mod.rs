@@ -25,7 +25,7 @@ impl<'a> QueryExecutor<'a> {
 
     pub fn execute_query(&mut self, query: &Query) -> Result<QueryResult> {
         if query.selectors.is_empty() {
-            return Ok(QueryResult::Empty);
+            return Ok(QueryResult::empty());
         }
 
         // For now, we'll handle simple single-selector queries
@@ -33,11 +33,11 @@ impl<'a> QueryExecutor<'a> {
         if query.selectors.len() == 1 {
             self.execute_selector(
                 &query.selectors[0],
-                &QueryResult::Nodes(self.document.nodes().to_vec()),
+                &QueryResult::from_nodes(self.document.nodes().to_vec()),
             )
         } else {
             // Chain selectors
-            let mut current_result = QueryResult::Nodes(self.document.nodes().to_vec());
+            let mut current_result = QueryResult::from_nodes(self.document.nodes().to_vec());
 
             for selector in &query.selectors {
                 current_result = self.execute_selector(selector, &current_result)?;
@@ -52,13 +52,17 @@ impl<'a> QueryExecutor<'a> {
 
     fn execute_selector(&self, selector: &Selector, input: &QueryResult) -> Result<QueryResult> {
         match selector {
+            Selector::Root => {
+                // Return the entire document
+                Ok(QueryResult::new(self.document.clone()))
+            }
             Selector::Node { name, children } => {
                 let nodes = self.select_nodes_by_name(input, name)?;
                 if children.is_empty() {
-                    Ok(QueryResult::Nodes(nodes))
+                    Ok(QueryResult::from_nodes(nodes))
                 } else {
                     // Apply child selectors
-                    let mut result = QueryResult::Nodes(nodes);
+                    let mut result = QueryResult::from_nodes(nodes);
                     for child in children {
                         result = self.execute_selector(child, &result)?;
                     }
@@ -68,10 +72,10 @@ impl<'a> QueryExecutor<'a> {
             Selector::AllNodes { children } => {
                 let nodes = self.select_all_nodes(input)?;
                 if children.is_empty() {
-                    Ok(QueryResult::Nodes(nodes))
+                    Ok(QueryResult::from_nodes(nodes))
                 } else {
                     // Apply child selectors
-                    let mut result = QueryResult::Nodes(nodes);
+                    let mut result = QueryResult::from_nodes(nodes);
                     for child in children {
                         result = self.execute_selector(child, &result)?;
                     }
@@ -109,13 +113,8 @@ mod tests {
         let query = Query::new(vec![Selector::node("node")]);
         let result = execute(&kdl, &query).unwrap();
 
-        match result {
-            QueryResult::Nodes(nodes) => {
-                assert_eq!(nodes.len(), 1);
-                assert_eq!(nodes[0].name().value(), "node");
-            }
-            _ => panic!("Expected nodes result"),
-        }
+        assert_eq!(result.len(), 1);
+        assert_eq!(result.nodes()[0].name().value(), "node");
     }
 
     #[test]
@@ -130,12 +129,7 @@ mod tests {
         let query = Query::new(vec![Selector::AllNodes { children: vec![] }]);
         let result = execute(&kdl, &query).unwrap();
 
-        match result {
-            QueryResult::Nodes(nodes) => {
-                assert_eq!(nodes.len(), 2);
-            }
-            _ => panic!("Expected nodes result"),
-        }
+        assert_eq!(result.len(), 2);
     }
 
     #[test]
@@ -149,11 +143,6 @@ mod tests {
         let query = Query::new(vec![Selector::node("missing")]);
         let result = execute(&kdl, &query).unwrap();
 
-        match result {
-            QueryResult::Nodes(nodes) => {
-                assert!(nodes.is_empty());
-            }
-            _ => panic!("Expected empty nodes result"),
-        }
+        assert!(result.is_empty());
     }
 }

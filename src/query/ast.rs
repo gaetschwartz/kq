@@ -7,6 +7,8 @@ pub struct Query {
 /// Selector types for targeting different parts of KDL documents
 #[derive(Debug, Clone, PartialEq)]
 pub enum Selector {
+    /// Select the root document: `.`
+    Root,
     /// Select nodes by name: `.node`
     Node {
         name: String,
@@ -66,9 +68,19 @@ impl Query {
             }],
         }
     }
+
+    pub fn root() -> Self {
+        Self {
+            selectors: vec![Selector::Root],
+        }
+    }
 }
 
 impl Selector {
+    pub fn root() -> Self {
+        Self::Root
+    }
+
     pub fn node(name: &str) -> Self {
         Self::Node {
             name: name.to_string(),

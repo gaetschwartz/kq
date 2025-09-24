@@ -29,12 +29,8 @@ pub fn parse_query(input: &str) -> Result<Query> {
 
 fn parse_selectors(input: &str, original: &str) -> Result<Vec<Selector>> {
     if input.is_empty() {
-        return Err(KqError::query_error(
-            original,
-            (1, original.len()).into(),
-            "Missing selector after '.'".to_string(),
-        )
-        .into());
+        // Handle the case where input is just "." - return the root document
+        return Ok(vec![Selector::Root]);
     }
 
     let mut selectors = Vec::new();
@@ -540,9 +536,12 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_missing_selector_after_dot_error() {
+    fn test_parse_root_selector() {
         let result = parse_query(".");
-        assert!(result.is_err());
+        assert!(result.is_ok());
+        let query = result.unwrap();
+        assert_eq!(query.selectors.len(), 1);
+        assert!(matches!(query.selectors[0], Selector::Root));
     }
 
     #[test]

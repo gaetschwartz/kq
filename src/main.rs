@@ -1,8 +1,8 @@
 use kq::{
+    KqEngine,
     cli::{self, Cli},
     error::{KqError, Result},
     output::format_output_with_theme,
-    KqEngine,
 };
 use miette::IntoDiagnostic;
 use std::fs::File;
@@ -133,43 +133,40 @@ fn output_result(cli: &Cli, result: &kq::query::QueryResult) -> Result<()> {
 }
 
 fn limit_result(result: kq::query::QueryResult, limit: usize) -> kq::query::QueryResult {
-    match result {
-        kq::query::QueryResult::Nodes(nodes) => {
-            let limited: Vec<_> = nodes.into_iter().take(limit).collect();
-            kq::query::QueryResult::Nodes(limited)
-        }
-        kq::query::QueryResult::Values(values) => {
-            let limited: Vec<_> = values.into_iter().take(limit).collect();
-            kq::query::QueryResult::Values(limited)
-        }
-        kq::query::QueryResult::Strings(strings) => {
-            let limited: Vec<_> = strings.into_iter().take(limit).collect();
-            kq::query::QueryResult::Strings(limited)
-        }
-        kq::query::QueryResult::Empty => kq::query::QueryResult::Empty,
-    }
+    let limited_nodes: Vec<_> = result.nodes().iter().take(limit).cloned().collect();
+    kq::query::QueryResult::from_nodes(limited_nodes)
 }
 
 fn sort_result(result: kq::query::QueryResult) -> kq::query::QueryResult {
-    match result {
-        kq::query::QueryResult::Nodes(mut nodes) => {
-            nodes.sort_by(|a, b| a.name().value().cmp(b.name().value()));
-            kq::query::QueryResult::Nodes(nodes)
+    let mut sorted_nodes = result.nodes().to_vec();
+
+    // Sort nodes by name, but handle synthetic nodes specially
+    sorted_nodes.sort_by(|a, b| {
+        let a_name = a.name().value();
+        let b_name = b.name().value();
+
+        // If both are synthetic nodes (value_ or string_), sort by their content
+        if (a_name.starts_with("value_") || a_name.starts_with("string_"))
+            && (b_name.starts_with("value_") || b_name.starts_with("string_"))
+        {
+            let a_content = a
+                .entries()
+                .first()
+                .map(|e| value_to_sort_key(e.value()))
+                .unwrap_or_default();
+            let b_content = b
+                .entries()
+                .first()
+                .map(|e| value_to_sort_key(e.value()))
+                .unwrap_or_default();
+            a_content.cmp(&b_content)
+        } else {
+            // Regular node sorting by name
+            a_name.cmp(b_name)
         }
-        kq::query::QueryResult::Values(mut values) => {
-            values.sort_by(|a, b| {
-                let a_str = value_to_sort_key(a);
-                let b_str = value_to_sort_key(b);
-                a_str.cmp(&b_str)
-            });
-            kq::query::QueryResult::Values(values)
-        }
-        kq::query::QueryResult::Strings(mut strings) => {
-            strings.sort();
-            kq::query::QueryResult::Strings(strings)
-        }
-        kq::query::QueryResult::Empty => kq::query::QueryResult::Empty,
-    }
+    });
+
+    kq::query::QueryResult::from_nodes(sorted_nodes)
 }
 
 fn value_to_sort_key(value: &kdl::KdlValue) -> String {
@@ -194,44 +191,50 @@ mod tests {
             "node2".parse::<KdlNode>().unwrap(),
             "node3".parse::<KdlNode>().unwrap(),
         ];
-        let result = QueryResult::Nodes(nodes);
+        let result = QueryResult::from_nodes(nodes);
         let limited = limit_result(result, 2);
 
-        match limited {
-            QueryResult::Nodes(nodes) => {
-                assert_eq!(nodes.len(), 2);
-            }
-            _ => panic!("Expected nodes result"),
-        }
+        assert_eq!(limited.nodes().len(), 2);
     }
 
     #[test]
     fn test_limit_result_strings() {
         let strings = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-        let result = QueryResult::Strings(strings);
+        let result = QueryResult::from_strings(strings);
         let limited = limit_result(result, 2);
 
-        match limited {
-            QueryResult::Strings(strings) => {
-                assert_eq!(strings.len(), 2);
-                assert_eq!(strings, vec!["a", "b"]);
-            }
-            _ => panic!("Expected strings result"),
-        }
+        assert_eq!(limited.nodes().len(), 2);
+        // Check that the nodes contain the expected string values
+        assert_eq!(
+            limited.nodes()[0].entries()[0].value(),
+            &KdlValue::String("a".to_string())
+        );
+        assert_eq!(
+            limited.nodes()[1].entries()[0].value(),
+            &KdlValue::String("b".to_string())
+        );
     }
 
     #[test]
     fn test_sort_result_strings() {
         let strings = vec!["c".to_string(), "a".to_string(), "b".to_string()];
-        let result = QueryResult::Strings(strings);
+        let result = QueryResult::from_strings(strings);
         let sorted = sort_result(result);
 
-        match sorted {
-            QueryResult::Strings(strings) => {
-                assert_eq!(strings, vec!["a", "b", "c"]);
-            }
-            _ => panic!("Expected strings result"),
-        }
+        assert_eq!(sorted.nodes().len(), 3);
+        // Check that the nodes are sorted by their string values
+        assert_eq!(
+            sorted.nodes()[0].entries()[0].value(),
+            &KdlValue::String("a".to_string())
+        );
+        assert_eq!(
+            sorted.nodes()[1].entries()[0].value(),
+            &KdlValue::String("b".to_string())
+        );
+        assert_eq!(
+            sorted.nodes()[2].entries()[0].value(),
+            &KdlValue::String("c".to_string())
+        );
     }
 
     #[test]
@@ -241,18 +244,22 @@ mod tests {
             KdlValue::String("alpha".to_string()),
             KdlValue::String("beta".to_string()),
         ];
-        let result = QueryResult::Values(values);
+        let result = QueryResult::from_values(values);
         let sorted = sort_result(result);
 
-        match sorted {
-            QueryResult::Values(values) => {
-                assert_eq!(values.len(), 3);
-                assert_eq!(value_to_sort_key(&values[0]), "alpha");
-                assert_eq!(value_to_sort_key(&values[1]), "beta");
-                assert_eq!(value_to_sort_key(&values[2]), "zebra");
-            }
-            _ => panic!("Expected values result"),
-        }
+        assert_eq!(sorted.nodes().len(), 3);
+        assert_eq!(
+            value_to_sort_key(sorted.nodes()[0].entries()[0].value()),
+            "alpha"
+        );
+        assert_eq!(
+            value_to_sort_key(sorted.nodes()[1].entries()[0].value()),
+            "beta"
+        );
+        assert_eq!(
+            value_to_sort_key(sorted.nodes()[2].entries()[0].value()),
+            "zebra"
+        );
     }
 
     #[test]
@@ -268,41 +275,26 @@ mod tests {
     #[test]
     fn test_limit_zero() {
         let strings = vec!["a".to_string(), "b".to_string()];
-        let result = QueryResult::Strings(strings);
+        let result = QueryResult::from_strings(strings);
         let limited = limit_result(result, 0);
 
-        match limited {
-            QueryResult::Strings(strings) => {
-                assert!(strings.is_empty());
-            }
-            _ => panic!("Expected strings result"),
-        }
+        assert!(limited.nodes().is_empty());
     }
 
     #[test]
     fn test_limit_larger_than_data() {
         let strings = vec!["a".to_string(), "b".to_string()];
-        let result = QueryResult::Strings(strings);
+        let result = QueryResult::from_strings(strings);
         let limited = limit_result(result, 10);
 
-        match limited {
-            QueryResult::Strings(strings) => {
-                assert_eq!(strings.len(), 2);
-            }
-            _ => panic!("Expected strings result"),
-        }
+        assert_eq!(limited.nodes().len(), 2);
     }
 
     #[test]
     fn test_sort_empty_result() {
-        let result = QueryResult::Empty;
+        let result = QueryResult::empty();
         let sorted = sort_result(result);
 
-        match sorted {
-            QueryResult::Empty => {
-                // Success
-            }
-            _ => panic!("Expected empty result"),
-        }
+        assert!(sorted.is_empty());
     }
 }

@@ -21,8 +21,6 @@ pub enum OutputFormat {
     Json,
     /// YAML format
     Yaml,
-    /// Plain text (raw values)
-    Text,
 }
 
 impl OutputFormat {
@@ -33,7 +31,6 @@ impl OutputFormat {
             "kdl" => Ok(Self::Kdl),
             "json" => Ok(Self::Json),
             "yaml" | "yml" => Ok(Self::Yaml),
-            "text" | "txt" => Ok(Self::Text),
             _ => Err(KqError::unsupported_operation(format!("output format: {}", s)).into()),
         }
     }
@@ -44,7 +41,6 @@ impl OutputFormat {
             Self::Kdl => "kdl",
             Self::Json => "json",
             Self::Yaml => "yaml",
-            Self::Text => "txt",
         }
     }
 }
@@ -75,7 +71,6 @@ pub fn format_output_with_theme<W: Write>(
         OutputFormat::Kdl => KdlFormatter::format(result, output_writer),
         OutputFormat::Json => JsonFormatter::format(result, output_writer),
         OutputFormat::Yaml => YamlFormatter::format(result, output_writer),
-        OutputFormat::Text => TextFormatter::format(result, output_writer),
     }
 }
 
@@ -96,7 +91,6 @@ mod tests {
         assert_eq!(OutputFormat::from_str("json").unwrap(), OutputFormat::Json);
         assert_eq!(OutputFormat::from_str("yaml").unwrap(), OutputFormat::Yaml);
         assert_eq!(OutputFormat::from_str("yml").unwrap(), OutputFormat::Yaml);
-        assert_eq!(OutputFormat::from_str("text").unwrap(), OutputFormat::Text);
 
         assert!(OutputFormat::from_str("invalid").is_err());
     }
@@ -106,21 +100,6 @@ mod tests {
         assert_eq!(OutputFormat::Kdl.extension(), "kdl");
         assert_eq!(OutputFormat::Json.extension(), "json");
         assert_eq!(OutputFormat::Yaml.extension(), "yaml");
-        assert_eq!(OutputFormat::Text.extension(), "txt");
     }
 
-    #[test]
-    fn test_format_to_string_empty() {
-        let result = QueryResult::Empty;
-        let output = format_to_string(&result, OutputFormat::Text).unwrap();
-        assert!(output.is_empty() || output.trim().is_empty());
-    }
-
-    #[test]
-    fn test_format_to_string_strings() {
-        let result = QueryResult::Strings(vec!["hello".to_string(), "world".to_string()]);
-        let output = format_to_string(&result, OutputFormat::Text).unwrap();
-        assert!(output.contains("hello"));
-        assert!(output.contains("world"));
-    }
 }

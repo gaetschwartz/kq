@@ -151,6 +151,16 @@ impl<W: Write> OutputWriter<W> {
         }
     }
 
+    /// Write a comment with highlighting
+    pub fn write_comment(&mut self, comment: &str) -> Result<()> {
+        if let Some(ref highlighter) = self.syntax_highlighting {
+            let highlighted = highlighter.highlight_comment(comment);
+            self.write_str(&format!("{}", highlighted))
+        } else {
+            self.write_str(comment)
+        }
+    }
+
     /// Write an operator or bracket with highlighting
     pub fn write_operator(&mut self, op: &str) -> Result<()> {
         if let Some(ref highlighter) = self.syntax_highlighting {

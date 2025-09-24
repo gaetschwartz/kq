@@ -18,6 +18,167 @@ impl KdlSyntaxWriter {
         Ok(())
     }
 
+    /// Write KDL text with syntax highlighting, preserving comments
+    pub fn write_text_with_highlighting<W: Write>(
+        text: &str,
+        writer: &mut OutputWriter<W>
+    ) -> Result<()> {
+        // If highlighting is not enabled, just write the text as-is
+        if !writer.has_highlighting() {
+            writer.write_str(text)?;
+            return Ok(());
+        }
+
+        // Process line by line to handle comments and syntax highlighting
+        for line in text.lines() {
+            Self::write_highlighted_line(line, writer)?;
+            writer.write_str("\n")?;
+        }
+
+        Ok(())
+    }
+
+    /// Write a single line with syntax highlighting
+    fn write_highlighted_line<W: Write>(
+        line: &str,
+        writer: &mut OutputWriter<W>,
+    ) -> Result<()> {
+        let trimmed = line.trim_start();
+        let indent = &line[..line.len() - trimmed.len()];
+
+        // Write indentation as-is
+        writer.write_str(indent)?;
+
+        // Check if this is a comment line
+        if trimmed.starts_with("//") {
+            writer.write_comment(trimmed)?;
+            return Ok(());
+        }
+
+        // For non-comment lines, apply basic token-based highlighting
+        Self::write_tokens_with_highlighting(trimmed, writer)?;
+
+        Ok(())
+    }
+
+    /// Write tokens with syntax highlighting
+    fn write_tokens_with_highlighting<W: Write>(
+        line: &str,
+        writer: &mut OutputWriter<W>,
+    ) -> Result<()> {
+        let mut chars = line.char_indices().peekable();
+        let mut current_token = String::new();
+        let mut in_string = false;
+        let mut string_delimiter = '"';
+        let mut escape_next = false;
+
+        while let Some((i, ch)) = chars.next() {
+            if escape_next {
+                current_token.push(ch);
+                escape_next = false;
+                continue;
+            }
+
+            if in_string {
+                current_token.push(ch);
+                if ch == '\\' {
+                    escape_next = true;
+                } else if ch == string_delimiter {
+                    // End of string
+                    writer.write_string_literal(&current_token)?;
+                    current_token.clear();
+                    in_string = false;
+                }
+                continue;
+            }
+
+            // Check for string start
+            if ch == '"' || ch == '\'' {
+                // Flush current token
+                if !current_token.is_empty() {
+                    Self::write_token_with_context(&current_token, writer)?;
+                    current_token.clear();
+                }
+
+                in_string = true;
+                string_delimiter = ch;
+                current_token.push(ch);
+                continue;
+            }
+
+            // Check for inline comments
+            if ch == '/' && chars.peek().map(|(_, c)| *c) == Some('/') {
+                // Flush current token
+                if !current_token.is_empty() {
+                    Self::write_token_with_context(&current_token, writer)?;
+                    current_token.clear();
+                }
+
+                // Write the rest of the line as a comment
+                let comment = &line[i..];
+                writer.write_comment(comment)?;
+                return Ok(());
+            }
+
+            // Check for delimiters
+            if ch.is_whitespace() || matches!(ch, '=' | '{' | '}' | '(' | ')' | '[' | ']' | ';' | ',') {
+                // Flush current token
+                if !current_token.is_empty() {
+                    Self::write_token_with_context(&current_token, writer)?;
+                    current_token.clear();
+                }
+
+                // Write delimiter
+                if ch.is_whitespace() {
+                    writer.write_str(&ch.to_string())?;
+                } else if matches!(ch, '{' | '}' | '(' | ')' | '[' | ']') {
+                    writer.write_bracket(&ch.to_string())?;
+                } else {
+                    writer.write_operator(&ch.to_string())?;
+                }
+            } else {
+                current_token.push(ch);
+            }
+        }
+
+        // Flush remaining token
+        if !current_token.is_empty() {
+            Self::write_token_with_context(&current_token, writer)?;
+        }
+
+        Ok(())
+    }
+
+    /// Write a token with appropriate highlighting based on context
+    fn write_token_with_context<W: Write>(
+        token: &str,
+        writer: &mut OutputWriter<W>,
+    ) -> Result<()> {
+        // Detect token type and apply appropriate highlighting
+        if token.starts_with('#') {
+            // Boolean or tag
+            if token == "#true" || token == "#false" {
+                writer.write_boolean_literal(token)?;
+            } else {
+                writer.write_str(token)?; // Tag or other #-prefixed value
+            }
+        } else if token == "null" {
+            writer.write_null_literal()?;
+        } else if token.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' || c == 'E' || c == '+') {
+            // Number
+            writer.write_number_literal(token)?;
+        } else if token.chars().next().map(|c| c.is_alphabetic() || c == '_').unwrap_or(false) {
+            // Could be a node name - we'll assume it's a node name at the beginning of a line
+            // This is a simple heuristic; more sophisticated parsing would require more context
+            writer.write_node_name(token)?;
+        } else {
+            // Default to plain text
+            writer.write_str(token)?;
+        }
+
+        Ok(())
+    }
+
     /// Write a single KDL node with syntax highlighting
     pub fn write_node<W: Write>(
         node: &KdlNode,

@@ -85,12 +85,7 @@ mod tests {
         let engine = KqEngine::from_str(kdl).unwrap();
         let result = engine.query(".node").unwrap();
 
-        match result {
-            query::QueryResult::Nodes(nodes) => {
-                assert_eq!(nodes.len(), 1);
-                assert_eq!(nodes[0].name().value(), "node");
-            }
-            _ => panic!("Expected nodes result"),
-        }
+        assert_eq!(result.len(), 1);
+        assert_eq!(result.nodes()[0].name().value(), "node");
     }
 }

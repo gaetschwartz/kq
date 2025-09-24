@@ -1,9 +1,9 @@
 #![allow(clippy::redundant_closure)]
-use criterion::{criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion};
+use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 use kq::{
-    output::{format_output, OutputFormat},
     KqEngine,
+    output::{OutputFormat, format_output},
 };
 use std::io::sink;
 
@@ -165,7 +165,6 @@ fn bench_output_formatting(c: &mut Criterion) {
     let formats = vec![
         (OutputFormat::Json, "json"),
         (OutputFormat::Yaml, "yaml"),
-        (OutputFormat::Text, "text"),
         (OutputFormat::Kdl, "kdl"),
     ];
 

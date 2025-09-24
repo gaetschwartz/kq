@@ -83,10 +83,9 @@ proptest! {
 
             // If we found results, they should match the query
             if !result.is_empty() {
-                if let kq::query::QueryResult::Nodes(nodes) = result {
-                    for node in &nodes {
-                        prop_assert_eq!(node.name().value(), &node_name);
-                    }
+                let nodes = result.nodes();
+                for node in nodes {
+                    prop_assert_eq!(node.name().value(), &node_name);
                 }
             }
         }
@@ -99,10 +98,9 @@ proptest! {
         let engine = KqEngine::new(doc.clone());
 
         if let Ok(result) = engine.query(".*") {
-            if let kq::query::QueryResult::Nodes(nodes) = result {
-                // All nodes query should return all top-level nodes
-                prop_assert_eq!(nodes.len(), doc.nodes().len());
-            }
+            let nodes = result.nodes();
+            // All nodes query should return all top-level nodes
+            prop_assert_eq!(nodes.len(), doc.nodes().len());
         }
     }
 

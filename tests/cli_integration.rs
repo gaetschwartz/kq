@@ -132,13 +132,12 @@ fn test_cli_yaml_output() {
 }
 
 #[test]
-fn test_cli_text_output() {
+fn test_cli_raw_output() {
     let mut file = NamedTempFile::new().unwrap();
     write!(file, "{}", SAMPLE_KDL).unwrap();
 
     let mut cmd = Command::cargo_bin("kq").unwrap();
-    cmd.arg("--output")
-        .arg("text")
+    cmd.arg("--raw")
         .arg(".config.name")
         .arg(file.path())
         .assert()

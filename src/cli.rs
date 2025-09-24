@@ -48,9 +48,9 @@ pub struct Cli {
     #[arg(help = "Output format for results")]
     pub output: OutputFormat,
 
-    /// Raw output (no pretty formatting)
+    /// Raw output (disables syntax highlighting)
     #[arg(short, long)]
-    #[arg(help = "Output raw values without formatting")]
+    #[arg(help = "Disable syntax highlighting and formatting")]
     pub raw: bool,
 
     /// Compact output (minimal whitespace)
@@ -63,10 +63,6 @@ pub struct Cli {
     #[arg(help = "Enable verbose output")]
     pub verbose: bool,
 
-    /// Color output
-    #[arg(long, value_enum, default_value_t = ColorWhen::Auto)]
-    #[arg(help = "When to use colored output")]
-    pub color: ColorWhen,
 
     /// Syntax highlighting theme
     #[arg(long, value_enum, default_value_t = SyntaxTheme::CatppuccinMocha)]
@@ -108,20 +104,8 @@ pub enum OutputFormat {
     Json,
     /// YAML format output
     Yaml,
-    /// Plain text output
-    Text,
 }
 
-/// Color output options
-#[derive(ValueEnum, Clone, Debug, PartialEq)]
-pub enum ColorWhen {
-    /// Always use color
-    Always,
-    /// Never use color
-    Never,
-    /// Auto-detect color support
-    Auto,
-}
 
 /// Syntax highlighting theme options
 #[derive(ValueEnum, Clone, Debug, PartialEq)]
@@ -162,7 +146,6 @@ impl From<OutputFormat> for crate::output::OutputFormat {
             OutputFormat::Kdl => crate::output::OutputFormat::Kdl,
             OutputFormat::Json => crate::output::OutputFormat::Json,
             OutputFormat::Yaml => crate::output::OutputFormat::Yaml,
-            OutputFormat::Text => crate::output::OutputFormat::Text,
         }
     }
 }
@@ -190,33 +173,14 @@ impl Cli {
             }
         }
 
-        // Check conflicting options
-        if self.raw && self.output != OutputFormat::Text {
-            return Err("--raw can only be used with text output format".to_string());
-        }
 
         Ok(())
     }
 
-    /// Check if color output should be enabled
-    pub fn should_use_color(&self) -> bool {
-        match self.color {
-            ColorWhen::Always => true,
-            ColorWhen::Never => false,
-            ColorWhen::Auto => {
-                // Auto-detect if stdout is a terminal
-                atty::is(atty::Stream::Stdout)
-            }
-        }
-    }
 
     /// Get the effective output format
     pub fn effective_output_format(&self) -> crate::output::OutputFormat {
-        if self.raw {
-            crate::output::OutputFormat::Text
-        } else {
-            self.output.clone().into()
-        }
+        self.output.clone().into()
     }
 
     /// Check if output should be written to a file
@@ -251,8 +215,9 @@ impl Cli {
             return false;
         }
 
-        // Only highlight when using color output
-        self.should_use_color()
+        // Enable highlighting by default for KDL format when not raw
+        // Auto-detect if stdout is a terminal
+        atty::is(atty::Stream::Stdout)
     }
 
     /// Get the syntax highlighting theme to use
@@ -309,7 +274,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -330,7 +294,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -351,7 +314,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -372,7 +334,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -393,7 +354,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -414,7 +374,6 @@ mod tests {
             raw: true,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -423,7 +382,8 @@ mod tests {
             output_file: None,
         };
 
-        assert!(cli.validate().is_err());
+        // Raw flag should now be allowed
+        assert!(cli.validate().is_ok());
     }
 
     #[test]
@@ -437,7 +397,6 @@ mod tests {
             raw: false,
             compact: true,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -458,7 +417,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -472,16 +430,6 @@ mod tests {
             crate::output::OutputFormat::Json
         );
 
-        let cli_raw = Cli {
-            raw: true,
-            output: OutputFormat::Text,
-            ..cli
-        };
-
-        assert_eq!(
-            cli_raw.effective_output_format(),
-            crate::output::OutputFormat::Text
-        );
     }
 
     #[test]
@@ -493,7 +441,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -521,7 +468,6 @@ mod tests {
             raw: false,
             compact: false,
             verbose: false,
-            color: ColorWhen::Auto,
             theme: SyntaxTheme::CatppuccinMocha,
             include_nulls: false,
             exit_status: false,
@@ -553,10 +499,6 @@ mod tests {
         assert_eq!(
             crate::output::OutputFormat::from(OutputFormat::Yaml),
             crate::output::OutputFormat::Yaml
-        );
-        assert_eq!(
-            crate::output::OutputFormat::from(OutputFormat::Text),
-            crate::output::OutputFormat::Text
         );
     }
 }

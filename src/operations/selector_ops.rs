@@ -156,51 +156,32 @@ pub struct ResultConverter;
 impl ResultConverter {
     /// Convert nodes to their names
     pub fn nodes_to_names(result: QueryResult) -> crate::error::Result<QueryResult> {
-        match result {
-            QueryResult::Nodes(nodes) => {
-                let names = SelectorOps::extract_node_names(&nodes);
-                Ok(QueryResult::Strings(names))
-            }
-            other => Ok(other),
-        }
+        let names = SelectorOps::extract_node_names(result.nodes());
+        Ok(QueryResult::from_strings(names))
     }
 
     /// Convert values to strings
     pub fn values_to_strings(result: QueryResult) -> crate::error::Result<QueryResult> {
-        match result {
-            QueryResult::Values(values) => {
-                let strings = values.iter().map(SelectorOps::value_to_string).collect();
-                Ok(QueryResult::Strings(strings))
+        let mut strings = Vec::new();
+        for node in result.nodes() {
+            if node.name().value().starts_with("value_") {
+                if let Some(first_arg) = node.entries().first() {
+                    strings.push(SelectorOps::value_to_string(first_arg.value()));
+                }
             }
-            other => Ok(other),
         }
+        Ok(QueryResult::from_strings(strings))
     }
 
     /// Flatten nested results
     pub fn flatten(results: Vec<QueryResult>) -> QueryResult {
         let mut all_nodes = Vec::new();
-        let mut all_values = Vec::new();
-        let mut all_strings = Vec::new();
 
         for result in results {
-            match result {
-                QueryResult::Nodes(mut nodes) => all_nodes.append(&mut nodes),
-                QueryResult::Values(mut values) => all_values.append(&mut values),
-                QueryResult::Strings(mut strings) => all_strings.append(&mut strings),
-                QueryResult::Empty => {}
-            }
+            all_nodes.extend(result.nodes().iter().cloned());
         }
 
-        // Return the first non-empty type
-        if !all_nodes.is_empty() {
-            QueryResult::Nodes(all_nodes)
-        } else if !all_values.is_empty() {
-            QueryResult::Values(all_values)
-        } else if !all_strings.is_empty() {
-            QueryResult::Strings(all_strings)
-        } else {
-            QueryResult::Empty
-        }
+        QueryResult::from_nodes(all_nodes)
     }
 }
 
@@ -350,32 +331,32 @@ mod tests {
         .unwrap();
 
         let nodes: Vec<KdlNode> = kdl.nodes().to_vec();
-        let result = QueryResult::Nodes(nodes);
+        let result = QueryResult::from_nodes(nodes);
         let converted = ResultConverter::nodes_to_names(result).unwrap();
 
-        match converted {
-            QueryResult::Strings(names) => {
-                assert_eq!(names, vec!["first", "second"]);
-            }
-            _ => panic!("Expected strings result"),
-        }
+        // The converted result should have synthetic nodes with the node names
+        let converted_nodes = converted.nodes();
+        assert_eq!(converted_nodes.len(), 2);
+        // Check the synthetic node entries contain the expected names
+        assert_eq!(converted_nodes[0].entries()[0].value(), &KdlValue::String("first".to_string()));
+        assert_eq!(converted_nodes[1].entries()[0].value(), &KdlValue::String("second".to_string()));
     }
 
     #[test]
     fn test_result_converter_flatten() {
         let results = vec![
-            QueryResult::Strings(vec!["a".to_string(), "b".to_string()]),
-            QueryResult::Strings(vec!["c".to_string()]),
-            QueryResult::Empty,
+            QueryResult::from_strings(vec!["a".to_string(), "b".to_string()]),
+            QueryResult::from_strings(vec!["c".to_string()]),
+            QueryResult::empty(),
         ];
 
         let flattened = ResultConverter::flatten(results);
 
-        match flattened {
-            QueryResult::Strings(strings) => {
-                assert_eq!(strings, vec!["a", "b", "c"]);
-            }
-            _ => panic!("Expected strings result"),
-        }
+        // The flattened result should have 3 synthetic nodes
+        let nodes = flattened.nodes();
+        assert_eq!(nodes.len(), 3);
+        assert_eq!(nodes[0].entries()[0].value(), &KdlValue::String("a".to_string()));
+        assert_eq!(nodes[1].entries()[0].value(), &KdlValue::String("b".to_string()));
+        assert_eq!(nodes[2].entries()[0].value(), &KdlValue::String("c".to_string()));
     }
 }
