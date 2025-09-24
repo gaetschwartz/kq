@@ -16,18 +16,21 @@ pub fn parse(input: &str) -> Result<Query> {
 #[derive(Debug, Clone)]
 pub struct QueryResult {
     document: KdlDocument,
+    /// Indicates if this result represents the document root (from top())
+    is_document_root: bool,
 }
 
 impl QueryResult {
     /// Create a new QueryResult from a KdlDocument
     pub fn new(document: KdlDocument) -> Self {
-        Self { document }
+        Self { document, is_document_root: false }
     }
 
     /// Create an empty QueryResult
     pub fn empty() -> Self {
         Self {
             document: KdlDocument::new(),
+            is_document_root: false,
         }
     }
 
@@ -37,7 +40,7 @@ impl QueryResult {
         for node in nodes {
             document.nodes_mut().push(node);
         }
-        Self { document }
+        Self { document, is_document_root: false }
     }
 
     /// Create QueryResult from values by wrapping them in synthetic nodes
@@ -48,7 +51,7 @@ impl QueryResult {
             node.entries_mut().push(kdl::KdlEntry::new(value));
             document.nodes_mut().push(node);
         }
-        Self { document }
+        Self { document, is_document_root: false }
     }
 
     /// Create QueryResult from strings by wrapping them in synthetic nodes
@@ -60,7 +63,7 @@ impl QueryResult {
                 .push(kdl::KdlEntry::new(KdlValue::String(string)));
             document.nodes_mut().push(node);
         }
-        Self { document }
+        Self { document, is_document_root: false }
     }
 
     /// Check if the result is empty
@@ -91,6 +94,20 @@ impl QueryResult {
     /// Get the nodes from the document
     pub fn nodes(&self) -> &[KdlNode] {
         self.document.nodes()
+    }
+
+    /// Create a document root result (for top())
+    pub fn document_root(document: &KdlDocument) -> Self {
+        // For document root, we store the actual top-level nodes but mark it as root
+        Self {
+            document: document.clone(),
+            is_document_root: true,
+        }
+    }
+
+    /// Check if this result represents the document root
+    pub fn is_document_root(&self) -> bool {
+        self.is_document_root
     }
 }
 

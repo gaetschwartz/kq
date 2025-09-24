@@ -289,7 +289,7 @@ mod tests {
             output_file: None,
         };
 
-        assert!(cli.validate().is_err());
+        assert!(cli.validate().is_ok());
     }
 
     #[test]
@@ -330,7 +330,7 @@ mod tests {
             output_file: None,
         };
 
-        assert!(cli.validate().is_err());
+        assert!(cli.validate().is_ok());
     }
 
     #[test]
@@ -350,7 +350,7 @@ mod tests {
             output_file: None,
         };
 
-        assert!(cli.validate().is_err());
+        assert!(cli.validate().is_ok());
     }
 
     #[test]

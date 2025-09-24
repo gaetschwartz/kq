@@ -58,11 +58,14 @@ impl<'a> QueryExecutor<'a> {
 
         match filter {
             Filter::Top => {
-                // Return all top-level nodes
-                Ok(QueryResult::from_nodes(self.document.nodes().to_vec()))
+                // Return document root (which contains all top-level nodes but is marked as root)
+                Ok(QueryResult::document_root(self.document))
             }
             Filter::Matchers(matchers) => {
-                self.execute_matchers(matchers, &QueryResult::from_nodes(self.document.nodes().to_vec()))
+                // Search through ALL nodes in the document, not just top-level ones
+                // This is crucial for queries like "dependencies[platform]" to work correctly
+                let all_nodes = self.collect_all_document_nodes();
+                self.execute_matchers(matchers, &QueryResult::from_nodes(all_nodes))
             }
         }
     }
@@ -207,10 +210,17 @@ impl<'a> QueryExecutor<'a> {
     ) -> Result<QueryResult> {
         let mut child_candidates = Vec::new();
 
-        // Collect all direct children of nodes in current result
-        for node in current_result.nodes() {
-            if let Some(children) = node.children() {
-                child_candidates.extend(children.nodes().iter().cloned());
+        // Special handling: if current_result came from top(), we should look at
+        // top-level nodes as the children of the document root
+        if current_result.is_document_root() {
+            // The children of top() are the top-level nodes of the document
+            child_candidates.extend(self.document.nodes().iter().cloned());
+        } else {
+            // Collect all direct children of nodes in current result
+            for node in current_result.nodes() {
+                if let Some(children) = node.children() {
+                    child_candidates.extend(children.nodes().iter().cloned());
+                }
             }
         }
 
@@ -291,6 +301,21 @@ impl<'a> QueryExecutor<'a> {
             }
             Filter::Matchers(matchers) => self.execute_matchers(matchers, candidates),
         }
+    }
+
+    /// Collect all nodes in the document recursively (including top-level and all descendants)
+    fn collect_all_document_nodes(&self) -> Vec<kdl::KdlNode> {
+        let mut all_nodes = Vec::new();
+
+        // Add top-level nodes
+        all_nodes.extend(self.document.nodes().iter().cloned());
+
+        // Add all descendants recursively
+        for node in self.document.nodes() {
+            self.collect_all_descendants(node, &mut all_nodes);
+        }
+
+        all_nodes
     }
 }
 

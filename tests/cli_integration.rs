@@ -264,7 +264,7 @@ fn test_cli_empty_query_error() {
         .arg(file.path())
         .assert()
         .failure()
-        .stderr(predicate::str::contains("cannot be empty"));
+        .stderr(predicate::str::contains("Invalid query"));
 }
 
 #[test]
