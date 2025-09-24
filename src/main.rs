@@ -60,7 +60,7 @@ fn run(cli: Cli) -> Result<()> {
     };
 
     // Output results
-    output_result(&cli, &final_result)?;
+    output_result(&cli, final_result)?;
 
     Ok(())
 }
@@ -104,7 +104,7 @@ fn read_input(cli: &Cli) -> Result<String> {
     }
 }
 
-fn output_result(cli: &Cli, result: &kq::query::QueryResult) -> Result<()> {
+fn output_result(cli: &Cli, result: kq::query::QueryResult) -> Result<()> {
     let format = cli.effective_output_format();
     let theme = cli.get_syntax_theme();
 

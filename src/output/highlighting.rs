@@ -318,32 +318,9 @@ impl SyntaxHighlighter {
         }
     }
 
-    /// Auto-detect the appropriate highlighting based on content
-    pub fn auto_highlight<'a>(&'a self, text: &'a str) -> ColoredText<'a> {
-        // Simple heuristics for auto-highlighting
-        if text.starts_with('"') && text.ends_with('"') {
-            self.highlight_string(text)
-        } else if text == "true" || text == "false" {
-            self.highlight_boolean(text)
-        } else if text == "null" {
-            self.highlight_null(text)
-        } else if text
-            .chars()
-            .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
-        {
-            self.highlight_number(text)
-        } else if matches!(text, "{" | "}" | "[" | "]" | "(" | ")") {
-            self.highlight_bracket(text)
-        } else if matches!(text, "=" | ":" | ";" | ",") {
-            self.highlight_operator(text)
-        } else {
-            // Default to no highlighting
-            ColoredText {
-                text,
-                color: "",
-                reset: "",
-            }
-        }
+    /// Get the current color scheme
+    pub fn color_scheme(&self) -> &ColorScheme {
+        &self.scheme
     }
 }
 
@@ -371,27 +348,6 @@ mod tests {
         assert_eq!(colored.text, "test");
         assert_eq!(colored.color, "\x1b[1;36m");
         assert_eq!(colored.reset, "\x1b[0m");
-    }
-
-    #[test]
-    fn test_auto_highlight() {
-        let highlighter = SyntaxHighlighter::new(Theme::Dark);
-
-        // Test string detection
-        let string_colored = highlighter.auto_highlight("\"hello\"");
-        assert_eq!(string_colored.color, highlighter.scheme.string_literal);
-
-        // Test boolean detection
-        let bool_colored = highlighter.auto_highlight("true");
-        assert_eq!(bool_colored.color, highlighter.scheme.boolean_literal);
-
-        // Test number detection
-        let num_colored = highlighter.auto_highlight("123");
-        assert_eq!(num_colored.color, highlighter.scheme.number_literal);
-
-        // Test bracket detection
-        let bracket_colored = highlighter.auto_highlight("{");
-        assert_eq!(bracket_colored.color, highlighter.scheme.bracket);
     }
 
     #[test]

@@ -4,10 +4,10 @@ use std::io::Write;
 
 /// Output writer wrapper that provides additional functionality
 pub struct OutputWriter<W: Write> {
-    writer: W,
+    pub(crate) writer: W,
     indent_level: usize,
     indent_string: String,
-    syntax_highlighting: Option<SyntaxHighlighter>,
+    pub(crate) syntax_highlighting: Option<SyntaxHighlighter>,
 }
 
 impl<W: Write> OutputWriter<W> {
@@ -69,16 +69,6 @@ impl<W: Write> OutputWriter<W> {
             .write_all(s.as_bytes())
             .map_err(KqError::output_error)?;
         Ok(())
-    }
-
-    /// Write a string with automatic syntax highlighting
-    pub fn write_highlighted(&mut self, text: &str) -> Result<()> {
-        if let Some(ref highlighter) = self.syntax_highlighting {
-            let highlighted = highlighter.auto_highlight(text);
-            self.write_str(&format!("{}", highlighted))
-        } else {
-            self.write_str(text)
-        }
     }
 
     /// Write a node name with highlighting
@@ -252,6 +242,16 @@ impl<W: Write> OutputWriter<W> {
     /// Consume the writer and return the underlying writer
     pub fn into_inner(self) -> W {
         self.writer
+    }
+
+    /// Set the syntax highlighting theme
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.syntax_highlighting = Some(SyntaxHighlighter::new(theme));
+    }
+
+    /// Get a reference to the syntax highlighter if enabled
+    pub fn highlighting(&self) -> Option<&SyntaxHighlighter> {
+        self.syntax_highlighting.as_ref()
     }
 }
 

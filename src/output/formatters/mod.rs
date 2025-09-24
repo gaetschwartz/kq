@@ -1,45 +1,22 @@
+mod kdl;
+
 use crate::error::{KqError, Result};
 use crate::output::OutputWriter;
 use crate::query::QueryResult;
-use kdl::{KdlNode, KdlValue};
+use ::kdl::{KdlNode, KdlValue};
+pub use kdl::KdlFormatter;
 use serde_json::{Map, Value as JsonValue};
 use std::io::Write;
-
 /// Trait for formatting query results
 pub trait Formatter {
-    fn format<W: Write>(result: &QueryResult, writer: OutputWriter<W>) -> Result<()>;
-}
-
-/// KDL format output
-pub struct KdlFormatter;
-
-impl Formatter for KdlFormatter {
-    fn format<W: Write>(result: &QueryResult, mut writer: OutputWriter<W>) -> Result<()> {
-        if result.is_empty() {
-            // Output nothing for empty results
-            return Ok(());
-        }
-
-        // Use the document's string representation to preserve comments
-        let text = result.document().to_string();
-
-        if writer.has_highlighting() {
-            // Use text-based syntax highlighting that preserves comments
-            crate::output::KdlSyntaxWriter::write_text_with_highlighting(&text, &mut writer)?;
-        } else {
-            // Plain KDL output
-            writer.write_str(&text)?;
-        }
-
-        Ok(())
-    }
+    fn format<W: Write>(result: QueryResult, writer: OutputWriter<W>) -> Result<()>;
 }
 
 /// JSON format output
 pub struct JsonFormatter;
 
 impl Formatter for JsonFormatter {
-    fn format<W: Write>(result: &QueryResult, mut writer: OutputWriter<W>) -> Result<()> {
+    fn format<W: Write>(result: QueryResult, mut writer: OutputWriter<W>) -> Result<()> {
         let json_nodes: Vec<JsonValue> = result
             .nodes()
             .iter()
@@ -58,7 +35,7 @@ impl Formatter for JsonFormatter {
 pub struct YamlFormatter;
 
 impl Formatter for YamlFormatter {
-    fn format<W: Write>(result: &QueryResult, mut writer: OutputWriter<W>) -> Result<()> {
+    fn format<W: Write>(result: QueryResult, mut writer: OutputWriter<W>) -> Result<()> {
         let json_nodes: Vec<JsonValue> = result
             .nodes()
             .iter()
@@ -71,7 +48,6 @@ impl Formatter for YamlFormatter {
         Ok(())
     }
 }
-
 
 // Helper functions
 
@@ -149,18 +125,17 @@ fn kdl_value_to_json(value: &KdlValue) -> Result<JsonValue> {
 mod tests {
     use super::*;
 
-    fn format_to_string<F: Formatter>(result: &QueryResult) -> String {
+    fn format_to_string<F: Formatter>(result: QueryResult) -> String {
         let mut buffer = Vec::new();
         let writer = OutputWriter::new(&mut buffer);
         F::format(result, writer).unwrap();
         String::from_utf8(buffer).unwrap()
     }
 
-
     #[test]
     fn test_json_formatter_strings() {
         let result = QueryResult::from_strings(vec!["hello".to_string(), "world".to_string()]);
-        let output = format_to_string::<JsonFormatter>(&result);
+        let output = format_to_string::<JsonFormatter>(result);
 
         let parsed: JsonValue = serde_json::from_str(&output).unwrap();
         match parsed {

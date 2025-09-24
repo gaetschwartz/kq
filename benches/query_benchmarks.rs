@@ -170,10 +170,14 @@ fn bench_output_formatting(c: &mut Criterion) {
 
     for (format, name) in formats {
         group.bench_with_input(BenchmarkId::new("format", name), &format, |b, format| {
-            b.iter(|| {
-                let mut sink = sink();
-                format_output(&result, *format, &mut sink)
-            })
+            b.iter_batched(
+                || result.clone(),
+                |result| {
+                    let mut sink = sink();
+                    format_output(result, *format, &mut sink)
+                },
+                BatchSize::SmallInput,
+            )
         });
     }
 

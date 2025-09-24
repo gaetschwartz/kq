@@ -1,6 +1,8 @@
 mod ast;
 mod parser;
 
+use std::ops::{Deref, DerefMut};
+
 pub use ast::*;
 pub use parser::*;
 
@@ -23,7 +25,10 @@ pub struct QueryResult {
 impl QueryResult {
     /// Create a new QueryResult from a KdlDocument
     pub fn new(document: KdlDocument) -> Self {
-        Self { document, is_document_root: false }
+        Self {
+            document,
+            is_document_root: false,
+        }
     }
 
     /// Create an empty QueryResult
@@ -40,7 +45,10 @@ impl QueryResult {
         for node in nodes {
             document.nodes_mut().push(node);
         }
-        Self { document, is_document_root: false }
+        Self {
+            document,
+            is_document_root: false,
+        }
     }
 
     /// Create QueryResult from values by wrapping them in synthetic nodes
@@ -51,7 +59,10 @@ impl QueryResult {
             node.entries_mut().push(kdl::KdlEntry::new(value));
             document.nodes_mut().push(node);
         }
-        Self { document, is_document_root: false }
+        Self {
+            document,
+            is_document_root: false,
+        }
     }
 
     /// Create QueryResult from strings by wrapping them in synthetic nodes
@@ -63,7 +74,10 @@ impl QueryResult {
                 .push(kdl::KdlEntry::new(KdlValue::String(string)));
             document.nodes_mut().push(node);
         }
-        Self { document, is_document_root: false }
+        Self {
+            document,
+            is_document_root: false,
+        }
     }
 
     /// Check if the result is empty
@@ -108,6 +122,20 @@ impl QueryResult {
     /// Check if this result represents the document root
     pub fn is_document_root(&self) -> bool {
         self.is_document_root
+    }
+}
+
+impl Deref for QueryResult {
+    type Target = KdlDocument;
+
+    fn deref(&self) -> &Self::Target {
+        &self.document
+    }
+}
+
+impl DerefMut for QueryResult {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.document
     }
 }
 

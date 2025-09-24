@@ -1,11 +1,9 @@
 mod formatters;
 mod highlighting;
-mod kdl_syntax;
 mod writer;
 
 pub use formatters::*;
 pub use highlighting::*;
-pub use kdl_syntax::*;
 pub use writer::*;
 
 use crate::error::{KqError, Result};
@@ -47,7 +45,7 @@ impl OutputFormat {
 
 /// Format and output query results
 pub fn format_output<W: Write>(
-    result: &QueryResult,
+    result: QueryResult,
     format: OutputFormat,
     writer: &mut W,
 ) -> Result<()> {
@@ -56,16 +54,15 @@ pub fn format_output<W: Write>(
 
 /// Format and output query results with optional syntax highlighting
 pub fn format_output_with_theme<W: Write>(
-    result: &QueryResult,
+    result: QueryResult,
     format: OutputFormat,
     writer: &mut W,
     theme: Option<Theme>,
 ) -> Result<()> {
-    let output_writer = if let Some(theme) = theme {
-        OutputWriter::with_highlighting(writer, theme)
-    } else {
-        OutputWriter::new(writer)
-    };
+    let mut output_writer = OutputWriter::new(writer);
+    if let Some(theme) = theme {
+        output_writer.set_theme(theme);
+    }
 
     match format {
         OutputFormat::Kdl => KdlFormatter::format(result, output_writer),
@@ -75,7 +72,7 @@ pub fn format_output_with_theme<W: Write>(
 }
 
 /// Format query results to a string
-pub fn format_to_string(result: &QueryResult, format: OutputFormat) -> Result<String> {
+pub fn format_to_string(result: QueryResult, format: OutputFormat) -> Result<String> {
     let mut buffer = Vec::new();
     format_output(result, format, &mut buffer)?;
     Ok(String::from_utf8(buffer).map_err(KqError::output_error)?)
@@ -101,5 +98,4 @@ mod tests {
         assert_eq!(OutputFormat::Json.extension(), "json");
         assert_eq!(OutputFormat::Yaml.extension(), "yaml");
     }
-
 }
